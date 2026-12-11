@@ -1,0 +1,7 @@
+# Preserve the byte layout and encodings in the original Windows project.
+* -text
+*.png binary
+*.m4a binary
+*.otf binary
+*.dll binary
+ui/art/keybank.js -diff

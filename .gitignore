@@ -1,0 +1,26 @@
+# Local builds
+/*.exe
+*.pdb
+*.exe.config
+.vs/
+**/obj/
+**/bin/
+*.user
+*.suo
+*.bak
+*.tmp
+*.log
+*.zip
+*.7z
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local data and credentials
+**/WebView*/
+**/User Data/
+.env
+.env.*
+*.pfx
+*.pem
+*.key

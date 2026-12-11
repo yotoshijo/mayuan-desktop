@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>麻园桌面</title>
+  <link rel="stylesheet" href="desk.css?v=6">
+  <script defer src="art/keycodes.js?v=2"></script>
+  <script defer src="art/desk-scene.js?v=2"></script>
+  <script defer src="art/keybank.js?v=2"></script>
+  <script defer src="keys.js?v=3"></script>
+  <script defer src="keyboard.js?v=2"></script>
+  <script defer src="music/tracks.js?v=2"></script>
+  <script defer src="player.js?v=2"></script>
+  <script defer src="desk.js?v=7"></script>
+</head>
+<body>
+<main id="desk" class="desk">
+  <nav id="window-actions" class="window-actions" aria-label="程序窗口" hidden>
+    <button id="window-drag" title="拖动窗口" aria-label="拖动窗口">⠿</button>
+    <button id="minimize" title="最小化" aria-label="最小化">−</button>
+    <button id="quit" title="关闭麻园桌面" aria-label="关闭麻园桌面">×</button>
+  </nav>
+  <div class="lcd" aria-label="设备时间">
+    <div><time id="clock">--:--:--</time><span id="calendar"></span></div>
+    <img src="art/clock-face.png" alt="">
+  </div>
+  <div class="monitor">
+    <section class="window" aria-label="聊天窗口">
+      <header class="titlebar">
+        <span class="chat-mark" aria-hidden="true">●</span><strong id="window-title">微信</strong>
+        <span class="mode" id="mode-label">本地试打</span>
+        <button id="expand" class="square" title="放大聊天窗口" aria-label="放大聊天窗口" aria-pressed="false">□</button>
+      </header>
+      <div id="slot" class="slot">
+        <div class="demo">
+          <nav id="conversations" aria-label="会话"></nav>
+          <section class="chat">
+            <header class="chat-head"><strong id="who">小满</strong></header>
+            <div id="messages" class="messages" role="log" aria-label="试打消息" aria-live="polite"></div>
+            <form id="compose" class="compose">
+              <label class="sr" for="draft">试打消息</label>
+              <textarea id="draft" rows="2" placeholder="敲几个字试试…" autocomplete="off" spellcheck="false"></textarea>
+              <button type="submit" id="send" class="bevel">发送</button>
+            </form>
+          </section>
+        </div>
+        <section id="client-panel" class="client-panel" aria-label="本机聊天客户端" hidden>
+          <div class="client-tools">
+            <strong id="client-status" role="status">查找微信中</strong>
+            <button class="bevel" id="client-open">打开微信</button>
+          </div>
+          <button type="button" id="client-screen" class="client-screen" aria-label="进入聊天客户端操作区">
+            <span id="client-hint">正在查找本机微信主窗口…</span>
+          </button>
+          <label class="sr" for="client-draft">麻园打字条</label>
+          <div class="compose client-compose" id="typing-strip">
+            <textarea id="client-draft" rows="1" placeholder="麻园打字条 · Enter 发送，Shift + Enter 换行" maxlength="30000" spellcheck="false"></textarea>
+            <button type="button" class="bevel" id="client-transfer" title="发送到当前会话" disabled>发送</button>
+          </div>
+          <p class="client-note" id="client-note" role="status">Enter 发给当前微信会话 · Shift + Enter 换行</p>
+        </section>
+        <section id="music-panel" class="music-panel" aria-label="音乐与键音" hidden>
+          <div class="player-head">
+            <div class="player-screen"><span class="player-lamp" aria-hidden="true"></span>
+              <strong id="track-title"></strong><span id="track-time"></span>
+            </div>
+            <div class="transport" aria-label="播放控制">
+              <button id="track-prev" title="上一首" aria-label="上一首">◀◀</button>
+              <button id="track-play" aria-label="播放音乐">播放</button>
+              <button id="track-next" title="下一首" aria-label="下一首">▶▶</button>
+            </div>
+          </div>
+          <div class="playlist-title"><strong>游戏原声</strong><span id="track-count"></span>
+            <button id="track-loop" title="切换单曲循环" aria-pressed="false">顺序播放</button>
+          </div>
+          <div class="track-list" id="track-list" aria-label="选择背景音乐"></div>
+          <p id="music-notice" role="status" hidden></p>
+          <div class="mixer">
+            <label for="bgm-volume">音乐</label>
+            <input type="range" id="bgm-volume" aria-label="音乐音量" min="0" max="100" value="25">
+            <output id="bgm-value" for="bgm-volume">25%</output>
+            <button id="bgm-mute" title="音乐静音" aria-label="音乐静音" aria-pressed="false">静音</button>
+            <label for="volume">键音</label>
+            <input type="range" id="volume" aria-label="键音音量" min="0" max="100" value="74">
+            <output id="key-value" for="volume">74%</output>
+            <button id="mute" title="键音静音" aria-label="键音静音" aria-pressed="false">静音</button>
+          </div>
+          <audio id="bgm" preload="none"></audio>
+        </section>
+      </div>
+    </section>
+    <footer class="dock" aria-label="桌面控制">
+      <button id="wechat" class="dock-button" aria-pressed="false"><i aria-hidden="true" class="led"></i><span>进入微信</span></button>
+      <button id="qq" class="dock-button" aria-pressed="false"><i aria-hidden="true" class="led"></i><span>进入QQ</span></button>
+      <button id="toggle-pad" class="dock-button" aria-pressed="true" aria-controls="typing-strip" hidden>打字条</button>
+      <button id="audition" class="dock-button">试听键音</button>
+      <button id="music-open" class="dock-button" aria-label="音乐与键音" aria-controls="music-panel" aria-pressed="false">♫ 音响</button>
+      <select id="display-mode" aria-label="窗口模式" title="窗口模式 · F11 切换全屏">
+        <option value="standard">标准窗口</option><option value="borderless">无边框</option><option value="fullscreen">全屏</option>
+      </select>
+      <time id="tray-clock">--:--</time>
+    </footer>
+  </div>
+  <div class="keyboard-surface" aria-hidden="true"><canvas id="keyboard" class="keyboard"></canvas></div>
+  <button id="radio" class="radio-hotspot" title="打开桌面音响" aria-label="打开桌面音响"></button>
+</main>
+</body>
+</html>
