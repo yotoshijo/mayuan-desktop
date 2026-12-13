@@ -4,7 +4,7 @@
 
 **把微信和 QQ 放进一张像素书桌。**
 
-[**下载 Windows x64 便携版**](https://github.com/yotoshijo/mayuan-desktop/releases/download/v1.0.0/Mayuan-Desktop-v1.0.0-win-x64.zip)　·　[版本与校验值](https://github.com/yotoshijo/mayuan-desktop/releases/latest)　·　[使用说明](使用说明.txt)　·　[反馈问题](https://github.com/yotoshijo/mayuan-desktop/issues)
+[**下载 Windows x64 便携版**](https://github.com/yotoshijo/mayuan-desktop/releases/latest)　·　[更新日志](CHANGELOG.md)　·　[使用说明](使用说明.txt)　·　[反馈问题](https://github.com/yotoshijo/mayuan-desktop/issues)
 
 </div>
 
@@ -16,18 +16,20 @@
 
 ## 第一次打开
 
-1. 下载 [`Mayuan-Desktop-v1.0.0-win-x64.zip`](https://github.com/yotoshijo/mayuan-desktop/releases/download/v1.0.0/Mayuan-Desktop-v1.0.0-win-x64.zip)，完整解压到同一个文件夹。GitHub 自动生成的 **Source code** 是源码包。
+1. 从最新发布页的 **Assets** 下载名称以 `-win-x64.zip` 结尾的便携包，完整解压，再打开里面的「麻园桌面」文件夹。[最新发布与校验文件](https://github.com/yotoshijo/mayuan-desktop/releases/latest)
 2. 双击 **麻园桌面.exe**。启动时会播放音乐，点「♫ 音响」可以调小或静音。想先试试手感，直接在「本地试打」里敲字就行，这里的消息只留在示例会话里。
 3. 在电脑上登录微信或 QQ，再点麻园底栏对应的按钮。选好会话，在 **麻园打字条** 写消息，按 <kbd>Enter</kbd> 发送。也可以在客户端原来的输入框里操作。
 
 需要 64 位 Windows、.NET Framework 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。聊天功能使用本机已安装的微信或 QQ，两者可单独使用。
+
+已有旧版时，先退出旧窗口，再将新版完整解压到一个新文件夹，从那里启动。程序、DLL 和 `ui` 必须来自同一个发布包。
 
 ## 在桌前聊天
 
 | 想做什么 | 怎么操作 |
 | --- | --- |
 | 切换微信和 QQ | 点另一个客户端的按钮，保留当前窗口大小和显示模式。点「离开」回到书桌。 |
-| 发消息或换行 | 在打字条按 <kbd>Enter</kbd> 发送，<kbd>Shift</kbd> + <kbd>Enter</kbd> 换行。中文输入法选词时可以继续编辑。 |
+| 发消息或换行 | 在打字条按 <kbd>Enter</kbd> 或点「发送」提交，<kbd>Shift</kbd> + <kbd>Enter</kbd> 换行。中文输入法选词确认后，再按一次 <kbd>Enter</kbd> 提交。 |
 | 回复一条群消息 | 在客户端右键选择「引用」或「回复」，再到打字条写正文。QQ 自动带出的 @ 会保留，微信沿用客户端的引用和提醒方式。 |
 | 多看几行聊天记录 | 点「打字条」收起输入区，也可以拖动窗口边缘调整大小。 |
 | 切换显示模式 | 右下角可选标准窗口、无边框和全屏。麻园获得焦点时，<kbd>F11</kbd> 切换全屏，<kbd>Esc</kbd> 退出全屏。 |
@@ -35,7 +37,9 @@
 > [!IMPORTANT]
 > 在真实会话中，打字条会把文字写入**系统剪贴板**，粘贴到当前会话，再触发客户端发送。原剪贴板内容会被替换。请先确认收件人，发送过程中保持会话不变。
 >
-> 如果原生输入框已有其他正文，麻园会暂停操作。遇到「请核对」提示，先看聊天记录和输入框，确认是否已经发出，再决定要不要重试。
+> QQ 会保留原有草稿、引用卡片和自动带出的 @，把打字条文字追加在末尾，再发送完整内容。微信沿用原生引用，原生输入框已有正文时会暂停发送。
+>
+> 如果界面提示超时或「请核对」，先查看消息记录和原生输入框。打字条会保留文字。若文字已在 QQ 输入框里，可核对后直接在 QQ 发送，避免重复追加。
 
 ## 听歌，也听打字声
 

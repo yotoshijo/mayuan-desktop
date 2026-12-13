@@ -27,6 +27,7 @@
   let padOpen=true,clientState="",clientComposing=false,lastClientIme=-Infinity;
   const padHint = () => "Enter 发给当前" + clients[kind].name + "会话 · Shift + Enter 换行";
   let boundDraft=false, enterHeld=false, submitted="";
+  let draftTimer=0;
   let composing = false;
   let compositionEnded = -Infinity;
   let clockTimer;
@@ -150,6 +151,28 @@
     button.textContent=pendingDraft?"发送中…":"发送";
     button.disabled=!bridge || clientState!=="ready" || !!pendingDraft || !clientDraft.value.trim();
   }
+  function releaseDraft() {
+    clearTimeout(draftTimer);
+    draftTimer=0;
+    pendingDraft=0;
+    submitted="";
+  }
+  function bindDraft() {
+    if(boundDraft || !clientDraft.value.trim() || clientState!=="ready")return;
+    if(!reportBounds())return;
+    post({type:"draft-start"});
+    boundDraft=true;
+  }
+  function finishDraft(id,sent,message) {
+    if(!pendingDraft || id!==pendingDraft)return;
+    if(sent && clientDraft.value===submitted)clientDraft.value="";
+    if(sent || !clientDraft.value.trim())boundDraft=false;
+    releaseDraft();
+    draftButton();
+    el("client-note").textContent=message;
+    if(sent)bindDraft();
+    if(live && !musicOpen && padOpen && document.hasFocus())clientDraft.focus({preventScroll:true});
+  }
   function dockLabel(next) {
     const name = clients[next].name;
     if (!live) return "进入" + name;
@@ -183,11 +206,12 @@
     reportBounds();
   }
   function showStatus(state) {
-    if(state==="ready" && state!==clientState && !pendingDraft){
-      el("client-note").textContent=padHint();
-      if(clientDraft.value.trim()&&!boundDraft){post({type:"draft-start"});boundDraft=true;}
-    }
+    const changed=state!==clientState;
     clientState=state;
+    if(state==="ready" && changed && !pendingDraft){
+      el("client-note").textContent=padHint();
+      bindDraft();
+    }
     const [head,hint]=describe(state);
     el("client-status").textContent=head;el("client-hint").textContent=hint;
     // Keep QQ's viewport at its final size while opening. Hiding the toolbar
@@ -196,12 +220,14 @@
     el("client-open").textContent="打开"+clients[kind].name;
     el("client-open").disabled=!bridge || state==="busy";
     el("client-screen").disabled=!bridge || state==="busy";
-    if(state!=="ready" && pendingDraft)post({type:"draft-cancel"});
+    if(state!=="ready" && pendingDraft && !(kind==="qq" && state==="loading"))
+      post({type:"draft-cancel"});
     draftButton();
   }
   function enterClient(next) {
     sound.clear();keyboard.clear();
-    kind=next;live=true;musicOpen=false;pendingDraft=0;
+    releaseDraft();
+    kind=next;live=true;musicOpen=false;
     setExpanded(false);desk.classList.toggle("native-scene",true);boundDraft=false;enterHeld=false;
     el("client-note").textContent=padHint();
     showStatus(bridge?"":"browser");
@@ -211,7 +237,8 @@
   }
   function leaveClient() {
     sound.clear();keyboard.clear();
-    live=false;musicOpen=false;pendingDraft=0;
+    releaseDraft();
+    live=false;musicOpen=false;
     setExpanded(false);desk.classList.toggle("native-scene",false);boundDraft=false;enterHeld=false;
     showStatus(bridge?"":"browser");
     // Close before reporting hidden bounds, so a delayed minimize cannot undo restore.
@@ -228,10 +255,12 @@
     if(pendingDraft)post({type:"draft-cancel"});
   }
   function reportBounds() {
-    if(!bridge) return;
+    if(!bridge) return false;
     const b=el("client-screen").getBoundingClientRect();
-    post({type:"bounds",visible:live && !musicOpen && !document.hidden && b.width>0 && b.height>0,
+    const visible=live && !musicOpen && !document.hidden && b.width>0 && b.height>0;
+    post({type:"bounds",visible,
           x:b.left/innerWidth,y:b.top/innerHeight,w:b.width/innerWidth,h:b.height/innerHeight});
+    return visible;
   }
   new ResizeObserver(reportBounds).observe(el("client-screen"));
   window.addEventListener("resize",reportBounds);
@@ -250,17 +279,38 @@
     panels();if(padOpen)clientDraft.focus();
   });
   clientDraft.addEventListener("input",()=>{
-    if(!boundDraft && clientDraft.value.trim() && clientState==="ready"){
-      post({type:"draft-start"});boundDraft=true;
-    }
+    if(pendingDraft)return;
     if(!clientDraft.value.trim())boundDraft=false;
+    else bindDraft();
     draftButton();
   });
   function sendDraft() {
-    if(!bridge || pendingDraft || clientState!=="ready" || !clientDraft.value.trim())return;
-    submitted=clientDraft.value;pendingDraft=++nextDraft;draftButton();
-    el("client-note").textContent="正在提交给当前"+clients[kind].name+"会话…";
-    post({type:"client-draft",text:submitted,id:pendingDraft});
+    if(!bridge || !live || !padOpen || pendingDraft || clientState!=="ready" || !clientDraft.value.trim())return;
+    const id=++nextDraft;
+    submitted=clientDraft.value;
+    pendingDraft=id;
+    draftButton();
+    const label=clients[kind].name;
+    el("client-note").textContent="正在连接"+label+"输入框…";
+    try {
+      // Send current bounds first, even when WebView2 missed a visibility event.
+      if(!reportBounds()){
+        finishDraft(id,false,"请展开聊天窗口，文字留在打字条。");
+        return;
+      }
+      draftTimer=setTimeout(()=>{
+        if(id!==pendingDraft)return;
+        finishDraft(id,false,label+" 响应超时，请核对输入框和消息记录。");
+        post({type:"draft-cancel"});
+      },9500);
+      if(!boundDraft){
+        post({type:"draft-start"});
+        boundDraft=true;
+      }
+      post({type:"client-draft",text:submitted,id,kind,created:Date.now()});
+    } catch {
+      finishDraft(id,false,"打字条连接中断，请重新接入"+label+"。");
+    }
   }
   el("client-transfer").addEventListener("click",sendDraft);
   clientDraft.addEventListener("compositionstart",()=>{clientComposing=true;enterHeld=false;});
@@ -268,8 +318,10 @@
   clientDraft.addEventListener("blur",()=>{enterHeld=false;});
   clientDraft.addEventListener("keydown",e=>{
     if(e.key!=="Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing ||
-       e.keyCode===229 || clientComposing || performance.now()-lastClientIme<45)return;
-    e.preventDefault();if(!e.repeat && !pendingDraft)enterHeld=true;
+       e.keyCode===229)return;
+    e.preventDefault();
+    if(clientComposing || performance.now()-lastClientIme<45 || e.repeat || pendingDraft)return;
+    enterHeld=true;
   });
   clientDraft.addEventListener("keyup",e=>{
     if(e.key!=="Enter" || !enterHeld)return;
@@ -326,11 +378,7 @@
     if(!live)return;
     if(m?.type==="client-state" && (!m.kind || m.kind===kind)) showStatus(m.state);
     if(m?.type==="client-note") el("client-note").textContent=m.message;
-    if(m?.type==="draft-done" && m.id===pendingDraft) {
-      if(m.sent && clientDraft.value===submitted){clientDraft.value="";boundDraft=false;}
-      pendingDraft=0;submitted="";draftButton();el("client-note").textContent=m.message;
-      if(!musicOpen && padOpen && document.hasFocus())clientDraft.focus({preventScroll:true});
-    }
+    if(m?.type==="draft-done")finishDraft(m.id,m.sent,m.message);
   });
   panels();draftButton();
   if(bridge) post({type:"init",mode:validMode(remembered.mode)?remembered.mode:"standard",previous:remembered.previous});

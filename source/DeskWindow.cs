@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Mayuan {
     internal sealed class DeskWindow : Form {
-        const string Home="https://mayuan.example/index.html?v=7";
+        const string Home="https://mayuan.example/index.html?v=8";
         readonly WebView2 desk=new WebView2();
         readonly JavaScriptSerializer json=new JavaScriptSerializer();
         readonly WindowLayout layout;
@@ -38,10 +38,7 @@ namespace Mayuan {
             MinimumSize=new Size(500,350);BackColor=Color.FromArgb(40,36,42);
             desk.Dock=DockStyle.Fill;Controls.Add(desk);
             layout=new WindowLayout(this);dock=new ChatDock(this);
-            placement=new ChatSender(this,dock,(id,sent,note)=>{
-                Notify(new{type="draft-done",id,sent,message=note});
-                if(live && showNative && Win.GetForegroundWindow()==Handle)desk.Focus();
-            },Note);
+            placement=new ChatSender(this,dock,FinishDraft,Note);
             Shown+=async delegate { await Boot(); };
             refresh.Tick+=(s,e)=>UpdateChat();
             LocationChanged+=(s,e)=>UpdateChat(); ClientSizeChanged+=(s,e)=>UpdateChat();
@@ -128,6 +125,31 @@ namespace Mayuan {
                 desk.CoreWebView2.PostWebMessageAsJson(json.Serialize(data));
         }
         void Note(string message) { Notify(new {type="client-note",message}); }
+        void FinishDraft(int id,bool sent,string message) {
+            Notify(new{type="draft-done",id,sent,message});
+            if(!IsDisposed && live && showNative && Win.GetForegroundWindow()==Handle)desk.Focus();
+        }
+        void SubmitDraft(Dictionary<string,object> data) {
+            object number;
+            if(!data.TryGetValue("id",out number) || !(number is int))return;
+            int id=(int)number;
+            string client=Str(data,"kind");
+            // A visibility update can park the native surface while a request is in the queue.
+            // Always reply with the request id, including when no editor is available.
+            if(!live || !showNative || (client!=null && client!=ChatClient.Code(kind))) {
+                FinishDraft(id,false,"聊天窗口已切换或收起，文字留在打字条。");
+                return;
+            }
+            object timestamp;
+            if(data.TryGetValue("created",out timestamp) && timestamp is long) {
+                long now=(DateTime.UtcNow.Ticks-621355968000000000L)/TimeSpan.TicksPerMillisecond;
+                if(now-(long)timestamp>7500) {
+                    FinishDraft(id,false,"请求已过期，文字留在打字条。");
+                    return;
+                }
+            }
+            placement.Send(id,Str(data,"text"));
+        }
         static string Str(Dictionary<string,object> d,string key) {
             object v;return d.TryGetValue(key,out v) ? v as string : null;
         }
@@ -196,11 +218,7 @@ namespace Mayuan {
                     break;
                 case "draft-start": if(live && showNative)placement.BeginDraft();break;
                 case "draft-cancel": placement.Cancel();break;
-                case "client-draft":
-                    object id;
-                    if(live && showNative && d.TryGetValue("id",out id) && id is int)
-                        placement.Send((int)id,Str(d,"text"));
-                    break;
+                case "client-draft": SubmitDraft(d);break;
                 case "bounds":
                     object shown;
                     bool visible=d.TryGetValue("visible",out shown) && Object.Equals(shown,true);
