@@ -1,4 +1,5 @@
 # Local builds
+/tests/artifacts/
 /*.exe
 *.pdb
 *.exe.config

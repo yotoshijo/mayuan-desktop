@@ -207,13 +207,13 @@ namespace Mayuan {
                     message="QQ 未能获得焦点，文字保留在打字条。";return;
                 }
                 var bound=initial==null?null:await initial;
-                message="QQ 输入框暂时不可用，请确认当前会话已打开。";
+                message="无法核对 QQ 会话和输入框，文字已保留。请选中会话后重试。";
                 var before=await ReadActiveQq(peer,token);
                 if(before==null)return;
                 // The renderer may be recreated when QQ returns from the background.
                 // Still require the same window, process and chat before accepting it.
-                bool confirm=bound==null ? !uninterrupted :
-                    !before.SameChat(bound) && !(uninterrupted && before.SameConversation(bound));
+                bool confirm=bound==null || draftPid!=dock.ProcessId ||
+                    (!before.SameChat(bound) && !(uninterrupted && before.SameConversation(bound)));
                 BindDraft();qqTarget=Task.FromResult(before);
                 if(confirm) {
                     message="请核对当前 QQ 会话，确认后再按 Enter 发送。";return;
@@ -221,7 +221,7 @@ namespace Mayuan {
                 message="QQ 输入框未获得焦点，文字保留在打字条。";
                 var editor=await FocusQqEditor(peer,before,token);
                 if(!before.SameChat(editor) || !editor.Focused || !Focused(peer))return;
-                if(qqPasteOrigin!=null && qqPastedText==text && qqPasteOrigin.MatchesAppend(editor,text)) {
+                if(qqPasteOrigin!=null && qqPastedText==text && qqPasteOrigin.ContainsAppend(editor,text)) {
                     message="这段文字已追加到 QQ，请在 QQ 输入框里核对并发送。";return;
                 }
                 // Finish Ctrl+End first so QQ can collapse a selection and scroll

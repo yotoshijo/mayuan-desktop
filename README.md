@@ -22,7 +22,7 @@
 
 需要 64 位 Windows、.NET Framework 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。聊天功能使用本机已安装的微信或 QQ，两者可单独使用。
 
-已有旧版时，先退出旧窗口，再将新版完整解压到一个新文件夹，从那里启动。程序、DLL 和 `ui` 必须来自同一个发布包。
+已有旧版时，请先处理打字条里未发送的草稿，再退出旧窗口。将新版完整解压到一个新文件夹，从那里启动。程序、DLL 和 `ui` 必须来自同一个发布包。
 
 ## 在桌前聊天
 
@@ -59,6 +59,8 @@
 - **已验证的环境**　Windows 10 22H2 x64，1920 × 1080，缩放 125%，微信 4.2.1.52 和 QQNT 9.9.20.36330。客户端更新、窗口布局或系统缩放变化都可能影响输入框识别。
 - **启动后空白**　确认已完整解压，保留 `ui` 文件夹和同目录的 DLL。关闭其他麻园窗口，检查 WebView2 Runtime 后重试。
 - **QQ 在右上角露出一个像素**　接入时需要保留这个区域以便刷新画面。点「离开QQ」即可恢复独立窗口。
+- **QQ 画面正常，打字条却找不到输入框**　请使用 [v1.0.2](https://github.com/yotoshijo/mayuan-desktop/releases/tag/v1.0.2) 或更新版本。麻园会优先通过 QQ 主窗口重新定位输入框。如果提示核对会话，先确认收件人并检查原生输入框，避免重复发送。
+- **QQ 连接日志**　`%LOCALAPPDATA%\MayuanDesk\qq-bridge.log` 只记录时间、识别路径和阶段，不记录会话名、消息或剪贴板内容。反馈连接问题时，附上故障时间附近几行即可。
 - **提交反馈**　请在 [Issues](https://github.com/yotoshijo/mayuan-desktop/issues) 写明系统版本、客户端版本、显示缩放和复现步骤。启动日志位于 `%LOCALAPPDATA%\MayuanDesk\startup.log`。分享前请遮住用户名、路径、头像、群名和聊天记录。
 
 ## 从源码运行
@@ -71,6 +73,16 @@
 ```
 
 `source/` 负责 WinForms 窗口、WebView2 和本机聊天客户端交互，`ui/` 负责桌面、键盘与播放器。直接用浏览器打开 `ui/index.html` 可以本地试打和听歌。浏览器可能需要点击一次才能开始播放，微信和 QQ 接入需要运行桌面程序。
+
+### 运行回归测试
+
+在 Windows x64 上安装 Node.js 和 .NET Framework 4.x 编译器后，从仓库根目录运行以下命令。
+
+```powershell
+.\tests\run.ps1
+```
+
+默认检查模拟的 QQ 控件树和发送流程。要同时测试打字条页面，请安装 Microsoft Edge，将环境变量 `MAYUAN_PLAYWRIGHT` 设为本机 Playwright 模块的绝对路径，再运行同一命令。测试使用模拟会话，不会向真实联系人发送消息。
 
 ---
 

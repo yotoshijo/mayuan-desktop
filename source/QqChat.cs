@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,8 @@ namespace Mayuan {
         [DllImport("oleacc.dll")]
         static extern int AccessibleObjectFromWindow(IntPtr window,uint id,ref Guid iid,
             [MarshalAs(UnmanagedType.Interface)]out IAccessible result);
+        [DllImport("oleacc.dll")]
+        static extern int WindowFromAccessibleObject(IAccessible node,out IntPtr window);
 
         internal Point Editor,Send;
         internal Point? FocusPoint;
@@ -31,7 +34,12 @@ namespace Mayuan {
         }
         internal bool Empty {get{return !Enabled && Text=="";}}
         internal bool MatchesAppend(QqChat after,string text) {
-            if(!SameChat(after) || !after.Enabled || !after.Focused)return false;
+            return SameChat(after) && after.Enabled && after.Focused && ContainsAppend(after,text);
+        }
+        // A renderer change must never authorize a click. It also must not
+        // defeat duplicate detection after a paste with no acknowledgement.
+        internal bool ContainsAppend(QqChat after,string text) {
+            if(!SameConversation(after))return false;
             var addition=Normalize(text);
             if(String.IsNullOrEmpty(addition) || String.IsNullOrEmpty(after.Text) || after.Text==Text ||
                !after.Text.EndsWith(addition,StringComparison.Ordinal))return false;
@@ -120,31 +128,109 @@ namespace Mayuan {
             }
             return null;
         }
+        static IAccessible Client(IntPtr handle) {
+            var iid=typeof(IAccessible).GUID;IAccessible root;
+            return AccessibleObjectFromWindow(handle,0xFFFFFFFCu,ref iid,out root)==0?root:null;
+        }
+        // QQ can park its legacy HWND on a hidden host while the live document
+        // remains under the attached window. Only follow that window's MSAA
+        // containers. Never enumerate other QQ windows or descend into messages.
+        static bool FitsViewport(Rectangle box,Size size) {
+            return box.Width>0 && box.Height>0 && Math.Abs(box.Left)<=4 && Math.Abs(box.Top)<=4 &&
+                   Math.Abs(box.Right-size.Width)<=4 && Math.Abs(box.Bottom-size.Height)<=4;
+        }
+        static bool CollectDocument(IAccessible node,IntPtr window,Point origin,Size size,
+                                    int depth,ref int budget,ref IAccessible document,CancellationToken token) {
+            if(token.IsCancellationRequested || depth>12 || --budget<0)return false;
+            var role=Role(node);
+            if(role==AccessibleRole.Document) {
+                var box=Box(node,origin);
+                if((State(node)&AccessibleStates.Invisible)!=0 || box.Width==0 || box.Height==0)return true;
+                IntPtr owner;
+                if(document!=null || !FitsViewport(box,size) ||
+                   WindowFromAccessibleObject(node,out owner)!=0 || owner!=window)return false;
+                document=node;
+                return true;
+            }
+            if(role!=AccessibleRole.Pane && role!=AccessibleRole.Client &&
+               role!=AccessibleRole.Window && role!=AccessibleRole.Grouping)return true;
+            int count=node.accChildCount;
+            if(count>8)return false;
+            for(int i=1;i<=count;i++) {
+                var child=node.get_accChild(i) as IAccessible;
+                if(child!=null && !CollectDocument(child,window,origin,size,depth+1,ref budget,ref document,token))
+                    return false;
+            }
+            return true;
+        }
+        static readonly object logLock=new object();
+        static string lastStage;
+        static void Trace(string stage) {
+            // Stage codes only. No names, editor values or clipboard data.
+            lock(logLock) {
+                if(stage==lastStage)return;
+                try {
+                    var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MayuanDesk");
+                    var path=Path.Combine(dir,"qq-bridge.log");
+                    var line=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+" "+stage+Environment.NewLine;
+                    if(File.Exists(path) && new FileInfo(path).Length>=131072)File.WriteAllText(path,line);
+                    else File.AppendAllText(path,line);
+                    lastStage=stage;
+                } catch(IOException){} catch(UnauthorizedAccessException){}
+            }
+        }
         static QqChat Inspect(IntPtr window,uint pid,QqChat focusTarget,CancellationToken token) {
+            string route="window",stage="check";
             try {
-                if(window==IntPtr.Zero || pid==0 || Win.Pid(window)!=pid)return null;
-                IntPtr renderer=FindWindowEx(window,IntPtr.Zero,"Chrome_RenderWidgetHostHWND",null);
-                if(renderer==IntPtr.Zero || Win.Pid(renderer)!=pid)return null;
-                var iid=typeof(IAccessible).GUID;IAccessible root;
-                if(AccessibleObjectFromWindow(renderer,0xFFFFFFFCu,ref iid,out root)!=0 || root==null)return null;
+                if(token.IsCancellationRequested || window==IntPtr.Zero || pid==0 || Win.Pid(window)!=pid ||
+                   !Win.IsWindowVisible(window) || Win.IsIconic(window))return null;
                 var origin=ScaledChatView.Origin(window);
                 var size=ScaledChatView.ClientPixels(window);
                 double scale=Math.Max(1,ChatDock.GetDpiForWindow(window)/96.0);
+                // Prefer a stable document throughout focus, paste and confirmation.
+                // Chromium can detach and reattach the child in the same keystroke.
+                IntPtr renderer=window;
+                IAccessible root=null;
+                route="main";stage="document";
+                try {
+                    var frame=Client(window);
+                    int budget=32;
+                    if(frame!=null && !CollectDocument(frame,window,origin,size,0,ref budget,ref root,token))
+                        return null;
+                } catch(COMException){root=null;}
+                if(token.IsCancellationRequested)return null;
+                if(root==null) {
+                    // Older builds may expose a document only on the direct child.
+                    // Its WS_VISIBLE flag can be false even when the document is live.
+                    renderer=FindWindowEx(window,IntPtr.Zero,"Chrome_RenderWidgetHostHWND",null);
+                    if(renderer==IntPtr.Zero || Win.Pid(renderer)!=pid)return null;
+                    route="child";stage="client";
+                    root=Client(renderer);
+                    if(root==null || !FitsViewport(Box(root,origin),size))return null;
+                }
+                if(token.IsCancellationRequested)return null;
+                stage="editor";
                 var editor=EditorAt(root,origin,size,scale);
                 if(editor==null)return null;
                 var field=Box(editor,origin);
+                stage="send";
                 var send=SendAt(root,origin,field,size,scale);
                 if(send==null)return null;
+                stage="title";
                 var title=ChatTitle(root,origin,field,scale);
                 if(String.IsNullOrEmpty(title))return null;
+                stage="value";
                 string value=editor.get_accValue(0);
                 var result=new QqChat {
                     window=window,renderer=renderer,title=title,Editor=Center(field),Send=Center(Box(send,origin)),
                     Enabled=(State(send)&AccessibleStates.Unavailable)==0,
                     Focused=(State(editor)&AccessibleStates.Focused)!=0,Text=Normalize(value)
                 };
-                if(Win.Pid(window)!=pid || ScaledChatView.Origin(window)!=origin ||
-                   ScaledChatView.ClientPixels(window)!=size)return null;
+                stage="changed";
+                if(token.IsCancellationRequested || Win.Pid(window)!=pid || Win.Pid(renderer)!=pid ||
+                   !Win.IsWindowVisible(window) || Win.IsIconic(window) || ScaledChatView.Origin(window)!=origin ||
+                   ScaledChatView.ClientPixels(window)!=size || !FitsViewport(Box(root,origin),size))return null;
+                stage="focus";
                 if(!result.Focused && Win.GetForegroundWindow()==window)
                     result.FocusPoint=TextPoint(root,origin,field,scale);
                 if(focusTarget!=null) {
@@ -153,13 +239,22 @@ namespace Mayuan {
                     // Focus the editor itself without clicking a card, link, or mention.
                     if(!result.Focused)editor.accSelect(1,0); // SELFLAG_TAKEFOCUS, CHILDID_SELF
                 }
+                stage="ready";
                 return result;
             } catch(COMException){} catch(InvalidCastException){} catch(ArgumentException){}
               catch(InvalidOperationException){} catch(NotImplementedException){}
+              finally { if(!token.IsCancellationRequested)Trace(route+"/"+stage); }
             return null;
         }
         internal static Task<QqChat> Read(IntPtr window) {
             return Find(window,null,CancellationToken.None);
+        }
+        // An idle renderer may initially publish a 0x0 document. Let MSAA
+        // initialize when QQ is placed. Never bind a draft to this early read.
+        internal static async void WarmUp(IntPtr window) {
+            try { await Read(window); }
+            catch(ExternalException){Trace("warm/unavailable");}
+            catch(InvalidOperationException){Trace("warm/changed");}
         }
         internal static Task<QqChat> ReadCurrent(IntPtr window,CancellationToken token) {
             return Find(window,null,token);
@@ -176,6 +271,7 @@ namespace Mayuan {
                 var finished=await Task.WhenAny(work,timeout);
                 limit.Cancel();
                 token.ThrowIfCancellationRequested();
+                if(finished!=work)Trace("read/timeout");
                 return finished==work ? await work : null;
             }
         }

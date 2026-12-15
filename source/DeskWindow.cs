@@ -238,6 +238,7 @@ namespace Mayuan {
         }
         void Status(string state) {
             if(lastStatus==state) return;
+            if(state=="ready" && kind==ChatKind.QQ)QqChat.WarmUp(dock.Window);
             lastStatus=state;Notify(new{type="client-state",state,kind=ChatClient.Code(kind)});
         }
         void UpdateChat() {
